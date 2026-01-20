@@ -240,4 +240,117 @@ export const settingsApi = {
   },
 };
 
+// =============================================================================
+// QuickBooks API
+// =============================================================================
+
+export const quickbooksApi = {
+  /**
+   * Initiate QuickBooks OAuth connection.
+   * @returns {Promise<{auth_url: string, state: string}>}
+   */
+  connect: async () => {
+    const response = await api.get('/quickbooks/auth/connect');
+    return response.data;
+  },
+
+  /**
+   * Get QuickBooks connection status.
+   * @returns {Promise<{connected: boolean, company_name?: string, realm_id?: string}>}
+   */
+  getStatus: async () => {
+    const response = await api.get('/quickbooks/status');
+    return response.data;
+  },
+
+  /**
+   * Disconnect QuickBooks integration.
+   * @returns {Promise<{success: boolean}>}
+   */
+  disconnect: async () => {
+    const response = await api.post('/quickbooks/disconnect');
+    return response.data;
+  },
+
+  /**
+   * Fetch QuickBooks Chart of Accounts.
+   * @returns {Promise<{accounts: Array}>}
+   */
+  getChartOfAccounts: async () => {
+    const response = await api.get('/quickbooks/chart-of-accounts');
+    return response.data;
+  },
+
+  /**
+   * Get account mapping.
+   * @returns {Promise<{mapping: Object, auto_mapped: boolean}>}
+   */
+  getAccountMapping: async () => {
+    const response = await api.get('/quickbooks/account-mapping');
+    return response.data;
+  },
+
+  /**
+   * Save account mapping.
+   * @param {Object} mapping - Account name to QB account ID mapping
+   * @returns {Promise<{success: boolean}>}
+   */
+  saveAccountMapping: async (mapping) => {
+    const response = await api.post('/quickbooks/account-mapping', { mapping });
+    return response.data;
+  },
+
+  /**
+   * Upload journal entries to QuickBooks.
+   * @param {Array} entries - Journal entries to upload
+   * @returns {Promise<{total: number, successful: number, failed: number, details: Array}>}
+   */
+  uploadJournalEntries: async (entries) => {
+    const response = await api.post('/quickbooks/upload-journal-entries', { entries });
+    return response.data;
+  },
+};
+
+// =============================================================================
+// Deposits API
+// =============================================================================
+
+export const depositsApi = {
+  /**
+   * Parse Square transfer details CSV.
+   * @param {File} file - Transfer details CSV file
+   * @returns {Promise<{entries: Array, csv_content: string}>}
+   */
+  parse: async (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const response = await api.post('/deposits/parse', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
+    return response.data;
+  },
+
+  /**
+   * Download deposits CSV.
+   * @param {string} csvContent - CSV content to download
+   * @returns {Promise<void>}
+   */
+  downloadCsv: async (csvContent) => {
+    const response = await api.post('/deposits/download', { csv_content: csvContent });
+
+    // Create download link
+    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `deposits_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
+};
+
 export default api;

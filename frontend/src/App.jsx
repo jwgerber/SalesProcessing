@@ -25,6 +25,8 @@ import VarianceDisplay from './components/VarianceDisplay';
 import PaidOutEditor from './components/PaidOutEditor';
 import JournalPreview from './components/JournalPreview';
 import ExportPanel from './components/ExportPanel';
+import QuickBooksConnect from './components/QuickBooksConnect';
+import AccountMappingPanel from './components/AccountMappingPanel';
 
 function AppContent() {
   const { snackbar, hideMessage, loadSettings, setStartDate, setEndDate } = useApp();
@@ -66,6 +68,7 @@ function AppContent() {
           <Tabs value={activeTab} onChange={handleTabChange}>
             <Tab label="Sales Processing" />
             <Tab label="Deposit Tracking" />
+            <Tab label="Settings" />
           </Tabs>
         </Box>
 
@@ -99,6 +102,14 @@ function AppContent() {
         {activeTab === 1 && (
           <Stack spacing={3}>
             <DepositTracker />
+          </Stack>
+        )}
+
+        {/* Tab 3: Settings */}
+        {activeTab === 2 && (
+          <Stack spacing={3}>
+            <QuickBooksConnect />
+            <AccountMappingPanel />
           </Stack>
         )}
       </Container>

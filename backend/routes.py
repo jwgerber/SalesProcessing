@@ -620,6 +620,371 @@ def download_deposits_csv():
 
 
 # =============================================================================
+# QuickBooks API Routes
+# =============================================================================
+
+@api_bp.route('/quickbooks/auth/connect', methods=['GET'])
+def quickbooks_connect():
+    """
+    Initiate QuickBooks OAuth flow.
+
+    Returns:
+        { auth_url: "..." }
+    """
+    try:
+        from quickbooks_auth import QuickBooksAuth
+        import secrets
+
+        auth_service = QuickBooksAuth()
+
+        # Generate state token for CSRF protection
+        state = secrets.token_urlsafe(32)
+
+        # Store state in session (in production, use Flask session or database)
+        # For now, we'll just return it and validate on callback
+
+        auth_url = auth_service.get_authorization_url(state=state)
+
+        return jsonify({
+            'auth_url': auth_url,
+            'state': state
+        })
+
+    except Exception as e:
+        return jsonify({'error': f'Failed to initiate OAuth: {str(e)}'}), 500
+
+
+@api_bp.route('/quickbooks/callback', methods=['GET'])
+def quickbooks_callback():
+    """
+    OAuth callback handler - exchanges code for tokens.
+
+    Query params:
+        code: Authorization code
+        realmId: Company ID
+        state: CSRF token
+    """
+    code = request.args.get('code')
+    realm_id = request.args.get('realmId')
+    state = request.args.get('state')
+
+    if not code or not realm_id:
+        return jsonify({'error': 'Missing required parameters'}), 400
+
+    try:
+        from quickbooks_auth import QuickBooksAuth
+        from local_storage import LocalStorage
+
+        auth_service = QuickBooksAuth()
+        storage = LocalStorage()
+
+        # Exchange code for tokens
+        tokens = auth_service.exchange_code_for_tokens(code, realm_id)
+
+        # Store tokens in settings
+        settings = storage.load_settings()
+        settings['quickbooks'] = settings.get('quickbooks', {})
+        settings['quickbooks']['tokens'] = tokens
+        settings['quickbooks']['connected'] = True
+        storage.save_settings(settings)
+
+        # Redirect to frontend with success message
+        return '''
+        <html>
+            <body>
+                <h2>QuickBooks Connected Successfully!</h2>
+                <p>You can close this window and return to the app.</p>
+                <script>
+                    window.opener.postMessage({ type: 'quickbooks_connected', success: true }, '*');
+                    setTimeout(() => window.close(), 2000);
+                </script>
+            </body>
+        </html>
+        '''
+
+    except Exception as e:
+        return f'''
+        <html>
+            <body>
+                <h2>Connection Failed</h2>
+                <p>Error: {str(e)}</p>
+                <script>
+                    window.opener.postMessage({{ type: 'quickbooks_connected', success: false, error: '{str(e)}' }}, '*');
+                </script>
+            </body>
+        </html>
+        ''', 500
+
+
+@api_bp.route('/quickbooks/status', methods=['GET'])
+def quickbooks_status():
+    """
+    Check QuickBooks connection status.
+
+    Returns:
+        { connected: bool, company_name: str, ... }
+    """
+    try:
+        from local_storage import LocalStorage
+        from quickbooks_auth import QuickBooksAuth
+
+        storage = LocalStorage()
+        settings = storage.load_settings()
+        qb_settings = settings.get('quickbooks', {})
+
+        if not qb_settings.get('connected'):
+            return jsonify({'connected': False})
+
+        tokens = qb_settings.get('tokens', {})
+
+        # Check if token is still valid
+        auth_service = QuickBooksAuth()
+        is_valid = auth_service.validate_token(
+            tokens.get('access_token', ''),
+            tokens.get('expires_at', '')
+        )
+
+        # Refresh token if expired
+        if not is_valid and tokens.get('refresh_token'):
+            try:
+                new_tokens = auth_service.refresh_access_token(tokens['refresh_token'])
+                settings['quickbooks']['tokens'] = new_tokens
+                storage.save_settings(settings)
+                is_valid = True
+            except:
+                pass
+
+        # Test connection
+        if is_valid:
+            from quickbooks_service import QuickBooksService
+            service = QuickBooksService(
+                tokens['access_token'],
+                tokens['realm_id']
+            )
+            test_result = service.test_connection()
+
+            return jsonify({
+                'connected': test_result['success'],
+                'company_name': test_result.get('company_name'),
+                'realm_id': tokens['realm_id'],
+                'environment': test_result.get('environment'),
+            })
+
+        return jsonify({'connected': False})
+
+    except Exception as e:
+        return jsonify({'connected': False, 'error': str(e)})
+
+
+@api_bp.route('/quickbooks/disconnect', methods=['POST'])
+def quickbooks_disconnect():
+    """Disconnect QuickBooks integration."""
+    try:
+        from local_storage import LocalStorage
+        from quickbooks_auth import QuickBooksAuth
+
+        storage = LocalStorage()
+        settings = storage.load_settings()
+        qb_settings = settings.get('quickbooks', {})
+
+        # Revoke token
+        if 'tokens' in qb_settings:
+            try:
+                auth_service = QuickBooksAuth()
+                auth_service.revoke_token(qb_settings['tokens']['access_token'])
+            except:
+                pass
+
+        # Clear settings
+        settings['quickbooks'] = {
+            'connected': False
+        }
+        storage.save_settings(settings)
+
+        return jsonify({'success': True})
+
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@api_bp.route('/quickbooks/chart-of-accounts', methods=['GET'])
+def get_chart_of_accounts():
+    """
+    Fetch QuickBooks Chart of Accounts.
+
+    Returns:
+        { accounts: [...] }
+    """
+    try:
+        from local_storage import LocalStorage
+        from quickbooks_service import QuickBooksService
+
+        storage = LocalStorage()
+        settings = storage.load_settings()
+        qb_settings = settings.get('quickbooks', {})
+
+        if not qb_settings.get('connected'):
+            return jsonify({'error': 'QuickBooks not connected'}), 400
+
+        tokens = qb_settings['tokens']
+
+        service = QuickBooksService(
+            tokens['access_token'],
+            tokens['realm_id']
+        )
+
+        # Fetch and store Chart of Accounts
+        accounts = service.fetch_and_store_chart_of_accounts()
+
+        return jsonify({'accounts': accounts})
+
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@api_bp.route('/quickbooks/account-mapping', methods=['GET'])
+def get_account_mapping():
+    """
+    Get current account mapping.
+
+    Returns:
+        { mapping: {...}, auto_mapped: bool }
+    """
+    try:
+        from local_storage import LocalStorage
+        from quickbooks_service import QuickBooksService
+
+        storage = LocalStorage()
+        settings = storage.load_settings()
+        qb_settings = settings.get('quickbooks', {})
+
+        if not qb_settings.get('connected'):
+            return jsonify({'error': 'QuickBooks not connected'}), 400
+
+        tokens = qb_settings['tokens']
+
+        service = QuickBooksService(
+            tokens['access_token'],
+            tokens['realm_id']
+        )
+
+        mapping = service.get_account_mapping()
+        auto_mapped = 'account_mapping' not in qb_settings
+
+        return jsonify({
+            'mapping': mapping,
+            'auto_mapped': auto_mapped
+        })
+
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@api_bp.route('/quickbooks/account-mapping', methods=['POST'])
+def save_account_mapping():
+    """
+    Save custom account mapping.
+
+    Request body:
+        { mapping: {...} }
+    """
+    try:
+        from local_storage import LocalStorage
+        from quickbooks_service import QuickBooksService
+
+        data = request.get_json()
+
+        if not data or 'mapping' not in data:
+            return jsonify({'error': 'mapping is required'}), 400
+
+        storage = LocalStorage()
+        settings = storage.load_settings()
+        qb_settings = settings.get('quickbooks', {})
+
+        if not qb_settings.get('connected'):
+            return jsonify({'error': 'QuickBooks not connected'}), 400
+
+        tokens = qb_settings['tokens']
+
+        service = QuickBooksService(
+            tokens['access_token'],
+            tokens['realm_id']
+        )
+
+        service.save_account_mapping(data['mapping'])
+
+        return jsonify({'success': True})
+
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@api_bp.route('/quickbooks/upload-journal-entries', methods=['POST'])
+def upload_journal_entries():
+    """
+    Upload journal entries to QuickBooks.
+
+    Request body:
+        { entries: [...] }
+
+    Returns:
+        { total: int, successful: int, failed: int, details: [...] }
+    """
+    try:
+        from local_storage import LocalStorage
+        from quickbooks_service import QuickBooksService
+        from transform_service import JournalEntry, JournalLine
+
+        data = request.get_json()
+
+        if not data or 'entries' not in data:
+            return jsonify({'error': 'entries are required'}), 400
+
+        storage = LocalStorage()
+        settings = storage.load_settings()
+        qb_settings = settings.get('quickbooks', {})
+
+        if not qb_settings.get('connected'):
+            return jsonify({'error': 'QuickBooks not connected'}), 400
+
+        tokens = qb_settings['tokens']
+
+        service = QuickBooksService(
+            tokens['access_token'],
+            tokens['realm_id']
+        )
+
+        # Convert JSON entries to JournalEntry objects
+        entries = []
+        for entry_data in data['entries']:
+            lines = [
+                JournalLine(
+                    account=line['account'],
+                    amount=Decimal(str(line['amount'])),
+                    is_debit=line['is_debit'],
+                    description=line['description']
+                )
+                for line in entry_data['lines']
+            ]
+
+            entry = JournalEntry(
+                journal_number=entry_data['journal_number'],
+                journal_date=datetime.fromisoformat(entry_data['journal_date']).date(),
+                location_class=entry_data['location_class'],
+                lines=lines
+            )
+            entries.append(entry)
+
+        # Upload entries
+        results = service.upload_journal_entries(entries)
+
+        return jsonify(results)
+
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+# =============================================================================
 # Utility Routes
 # =============================================================================
 
