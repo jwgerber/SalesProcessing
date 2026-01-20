@@ -52,9 +52,20 @@ npm install
 
 ### 5. Run the app
 
-**Option A: Use the dev script**
+**Option A: Use the startup script (Recommended)**
 ```bash
-./dev.sh
+./start.sh
+```
+
+This automatically:
+- Checks and installs dependencies
+- Starts backend on port 5001
+- Starts frontend on port 5173
+- Saves logs to `logs/` directory
+
+**To stop:**
+```bash
+./stop.sh
 ```
 
 **Option B: Run manually**
@@ -62,8 +73,7 @@ npm install
 Terminal 1 (Backend):
 ```bash
 cd backend
-source venv/bin/activate
-python app.py
+python3 app.py
 ```
 
 Terminal 2 (Frontend):
@@ -74,16 +84,47 @@ npm run dev
 
 ### 6. Open the app
 
-Go to http://localhost:5173
+Go to **http://localhost:5173**
+
+**View logs:**
+```bash
+tail -f logs/backend.log   # Backend logs
+tail -f logs/frontend.log  # Frontend logs
+```
 
 ## Usage
 
+### Sales Processing
+
 1. **Select date range** - Pick start/end dates or use "This Week" / "Last Week"
-2. **Fetch data** - Click to pull from Square API and Google Sheets
+2. **Upload Square CSVs** (optional) - For more accurate data including tax and gift cards
 3. **Review sales** - Check the sales data looks correct
-4. **Categorize paid outs** - Assign expense categories to any paid outs
-5. **Generate preview** - See the journal entries that will be created
-6. **Download CSV** - Export for QuickBooks import
+4. **Check variance** - Review cash variance from Google Sheets
+5. **Categorize paid outs** - Assign expense categories to any paid outs
+6. **Generate preview** - See the journal entries that will be created
+7. **Export** - Download CSV or upload directly to QuickBooks
+
+### Deposit Tracking
+
+Upload Square transfer details CSV to convert deposits into QuickBooks import format.
+
+### QuickBooks Integration (Optional)
+
+Upload journal entries directly to QuickBooks instead of downloading CSV:
+
+1. Get sandbox credentials from https://developer.intuit.com/
+2. Add credentials to `backend/.env`:
+   ```
+   QUICKBOOKS_CLIENT_ID=your_client_id
+   QUICKBOOKS_CLIENT_SECRET=your_client_secret
+   QUICKBOOKS_ENVIRONMENT=sandbox
+   QUICKBOOKS_REDIRECT_URI=http://localhost:5001/api/quickbooks/callback
+   ```
+3. Go to **Settings** tab and click **"Connect to QuickBooks"**
+4. Review **Account Mapping** (auto-mapped, adjust if needed)
+5. Return to Sales Processing and click **"Upload to QuickBooks"**
+
+See [QUICKBOOKS_SETUP.md](QUICKBOOKS_SETUP.md) for detailed instructions.
 
 ## Data Flow
 
@@ -104,6 +145,8 @@ QuickBooks CSV export
   - `sheets_service.py` - Google Sheets integration
   - `transform_service.py` - Journal entry logic
   - `export_service.py` - CSV generation
+  - `deposit_service.py` - Square transfer details parsing
+  - `quickbooks_*.py` - QuickBooks Online API integration
   - `local_storage.py` - Settings saved to JSON files
   - `data/` - Local storage directory (created automatically)
 
@@ -112,7 +155,16 @@ QuickBooks CSV export
   - `src/context/` - State management
   - `src/services/` - API client
 
+- `start.sh` - Startup script (starts both servers)
+- `stop.sh` - Stop script (stops both servers)
+- `logs/` - Application logs
+
 ## Troubleshooting
+
+**Port already in use:**
+```bash
+./stop.sh  # Automatically kills processes on ports 5001 and 5173
+```
 
 **Square API errors:**
 - Check your access token is valid
@@ -124,7 +176,14 @@ QuickBooks CSV export
 - Check the sheet IDs are correct in .env
 - Verify the credentials are properly base64 encoded
 
+**QuickBooks connection issues:**
+- Check credentials in `.env` are correct
+- Verify redirect URI in Intuit Developer Portal: `http://localhost:5001/api/quickbooks/callback`
+- Make sure environment is set to `sandbox` for testing
+- See [QUICKBOOKS_SETUP.md](QUICKBOOKS_SETUP.md) for details
+
 **Frontend not loading:**
 - Make sure the backend is running on port 5001
-- Check browser console for errors
+- Check browser console for errors (F12)
+- Check logs: `tail -f logs/backend.log logs/frontend.log`
 - Try clearing browser cache

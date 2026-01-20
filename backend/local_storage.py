@@ -104,3 +104,23 @@ def save_settings(settings):
 
     with open(SETTINGS_FILE, 'w') as f:
         json.dump(current, f, indent=2)
+
+
+class LocalStorage:
+    """Class-based wrapper for local storage functions."""
+
+    def load_settings(self):
+        """Load application settings."""
+        return load_settings()
+
+    def save_settings(self, settings):
+        """Save application settings."""
+        return save_settings(settings)
+
+    def load_mappings(self):
+        """Load paid out mappings."""
+        return load_mappings()
+
+    def save_mappings(self, mappings):
+        """Save paid out mappings."""
+        return save_mappings(mappings)

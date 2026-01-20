@@ -6,6 +6,7 @@ from typing import List, Dict, Optional
 from quickbooks import QuickBooks
 from quickbooks.objects.account import Account
 from quickbooks.objects.journalentry import JournalEntry, JournalEntryLine
+from intuitlib.client import AuthClient
 from decimal import Decimal
 from datetime import date
 
@@ -25,15 +26,22 @@ class QuickBooksClient:
         self.environment = os.getenv('QUICKBOOKS_ENVIRONMENT', 'sandbox')
         self.is_sandbox = self.environment == 'sandbox'
 
+        # Create auth client with token
+        auth_client = AuthClient(
+            client_id=os.getenv('QUICKBOOKS_CLIENT_ID'),
+            client_secret=os.getenv('QUICKBOOKS_CLIENT_SECRET'),
+            environment=self.environment,
+            redirect_uri=os.getenv('QUICKBOOKS_REDIRECT_URI')
+        )
+        auth_client.access_token = access_token
+        auth_client.realm_id = realm_id
+
         self.client = QuickBooks(
             sandbox=self.is_sandbox,
-            auth_client=None,  # We're providing token directly
-            refresh_token=None,
+            auth_client=auth_client,
             company_id=realm_id,
             minorversion=65  # API version
         )
-        # Set access token directly
-        self.client.access_token = access_token
 
     def get_chart_of_accounts(self) -> List[Dict]:
         """

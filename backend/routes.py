@@ -839,6 +839,8 @@ def get_chart_of_accounts():
         return jsonify({'accounts': accounts})
 
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         return jsonify({'error': str(e)}), 500
 
 
