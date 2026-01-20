@@ -1,0 +1,14 @@
+# Flask and extensions
+Flask>=3.0.0
+Flask-CORS>=4.0.0
+python-dotenv>=1.0.0
+
+# Square API
+squareup>=35.0.0
+
+# Google APIs
+google-api-python-client>=2.100.0
+google-auth>=2.23.0
+
+# Utilities
+python-dateutil>=2.8.0

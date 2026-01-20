@@ -1,0 +1,42 @@
+[
+  {
+    "pattern": "milk",
+    "account": "Food"
+  },
+  {
+    "pattern": "ice",
+    "account": "Food"
+  },
+  {
+    "pattern": "cream",
+    "account": "Food"
+  },
+  {
+    "pattern": "tahini",
+    "account": "Food"
+  },
+  {
+    "pattern": "koji",
+    "account": "Food"
+  },
+  {
+    "pattern": "hg",
+    "account": "Food"
+  },
+  {
+    "pattern": "supplies",
+    "account": "6410 Supplies"
+  },
+  {
+    "pattern": "cleaning",
+    "account": "6420 Cleaning Supplies"
+  },
+  {
+    "pattern": "paper",
+    "account": "6430 Paper Goods"
+  },
+  {
+    "pattern": "2 tahini",
+    "account": "Food"
+  }
+]
