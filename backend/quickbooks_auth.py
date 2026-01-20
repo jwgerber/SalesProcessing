@@ -41,7 +41,11 @@ class QuickBooksAuth:
             Scopes.ACCOUNTING,  # Access to accounting data
         ]
 
-        return self.auth_client.get_authorization_url(scopes, state=state)
+        # Set state on the auth client if provided
+        if state:
+            self.auth_client.state_token = state
+
+        return self.auth_client.get_authorization_url(scopes)
 
     def exchange_code_for_tokens(self, code: str, realm_id: str) -> Dict:
         """
